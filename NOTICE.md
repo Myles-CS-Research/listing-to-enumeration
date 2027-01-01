@@ -1,0 +1,9 @@
+# Attribution and scope of the licenses
+
+The original Lean files under `lean/Listing`, `lean/verify.py` and Python scripts under `checks` are offered under [MIT](LICENSE). This includes the new implementation of the comparison procedure based on the published description in Section 8.7 of [Bringmann, Fischer and Wang](https://arxiv.org/abs/2606.02183v2). Their definitions, question, alternating simulation and buffering argument are prior work. No third-party research code or paper is included.
+
+The original manuscript, documentation and original material in the check records are offered under [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/) to the extent rights apply. When reusing them, credit *From Listing to Enumeration with Near-Linear Depth Overhead*, Listing to Enumeration contributors, version 1.0.0 (2027), [project source](https://github.com/Myles-CS-Research/listing-to-enumeration), link the license and indicate changes. This license does not extend to separately credited third-party material.
+
+The AI4Math build helpers, PDF checker and blank manuscript starter retain their [MIT notice](paper/STYLE-LICENSE). The official [JMLR style](https://github.com/JmlrOrg/jmlr-style-file/blob/f413f638b407af76074813f8f88a82a7a5a81e9d/jmlr2e.sty) is an external build input, omitted from this package. This preprint uses its preprint mode. No journal endorsement, submission or acceptance is implied. Lean, Python, Tectonic, TeX components and other external tools retain their own terms. Embedded fonts retain their respective rights.
+
+This work used OpenAI Codex (GPT-6.3 Astra) for the mathematical development, formalization, simulations and writing. It has not been peer reviewed. The related-work search provides context and cannot certify priority.
