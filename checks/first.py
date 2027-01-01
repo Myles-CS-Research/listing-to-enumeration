@@ -1,30 +1,16 @@
-"""First nonempty batch on implicit full trees. Does not run the whole tree."""
+"""First nonempty internal batch on implicit full trees. No wall-time claims."""
 # SPDX-License-Identifier: MIT
-from simulate import hierarchy, sibling_baseline, radix
+from baseline import Full, sibling_baseline, left_before_right, hierarchy, radix
+from schedule import produce, race
+from test import Initial
 
 
-class Full:
-    F = g = 1
+class Observed(Full):
+    timeout_work = 0
 
-    def __init__(self, depth):
-        self.depth, self.root = depth, (0, depth)
-
-    def note(self, *args):
-        pass
-
-    def leaf(self, x):
-        return x[1] == 0
-
-    def children(self, x):
-        a, d = x
-        return (2*a, d-1), (2*a+1, d-1)
-
-    def start(self, x):
-        a, d = x
-        t = 1 << d
-        for _ in range(t):
-            yield None
-        yield range(a*t, (a+1)*t)
+    def note(self, k, kind, a, b=None, B=None):
+        if kind == "timeout":
+            self.timeout_work += 2*(self.F+B)
 
 
 def first(events):
@@ -34,20 +20,53 @@ def first(events):
             time += arg
         elif kind == "batch" and arg:
             return time
-        else:
-            raise ValueError("full tree produced an unexpected event")
+        elif kind not in ("open", "close", "race"):
+            raise ValueError(kind)
     raise ValueError("no batch")
 
 
+def sibling_first(api):
+    """Iterative execution to the first batch for the uniform full oracle.
+
+    Both orders agree since every completed sibling race ties. Use the
+    step API, advancing both jobs for every round. Avoid a deep chain of
+    nested Python generators forwarding millions of individual charges.
+    """
+    x = api.root
+    cap = api.F + ((api.depth*api.F + api.g-1)//api.g)*api.g
+    steps = 0
+    while not api.leaf(x):
+        a, b = api.children(x)
+        side, n, result = race(Initial(api), a, b, cap)
+        steps += api.F + 2*n
+        if side == 0:
+            assert result
+            return steps
+        assert side == 2
+        x = a
+    raise ValueError("unexpected leaf")
+
+
 def main():
-    print("depth  sibling  p2-constant  p2-linear  p3-constant  p3-linear")
-    for d in (8, 15, 35, 63, 99, 143, 195, 255):
-        api = Full(d)
-        row = [d, first(sibling_baseline(api))]
-        for p in (2, 3):
-            L = radix(p, d)
-            row += [first(hierarchy(api, p, L, b)) for b in (L, 1)]
-        print("  ".join(map(str, row)))
+    if not __debug__:
+        raise RuntimeError("Use Python without -O")
+    print("d  joint  BFW  v1-p2  v1-growing-p  growing-double-timeout")
+    for p in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11):
+        d = 2**p - 1
+        a = first(produce(Initial(Full(d))))
+        b = sibling_first(Full(d))
+        if d <= 255:
+            assert b == first(sibling_baseline(Full(d)))
+            assert b == first(left_before_right(Full(d)))
+        L = radix(2, d)
+        v1 = first(hierarchy(Full(d), 2, L, L))
+        api = Observed(d)
+        old = first(hierarchy(api, p, 2, 1))
+        assert a <= (72*d+48)
+        if p in (5, 8, 11):
+            assert (old, api.timeout_work) == {5: (795, 508), 8: (10199, 7406),
+                                               11: (107591, 84348)}[p]
+        print(d, a, b, v1, old, api.timeout_work, sep="  ")
 
 
 if __name__ == "__main__":

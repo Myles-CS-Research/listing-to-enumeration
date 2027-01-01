@@ -1,8 +1,7 @@
-import Listing.Slots
-import Listing.TradeModel
+import Endpoint.Challenge
 /- SPDX-License-Identifier: MIT -/
 set_option autoImplicit false
-namespace Listing
+namespace Endpoint
 variable {X A : Type} {M : World X A} {F g B : Nat}
 
 theorem injective_map {a b : Type} (f : a → b)
@@ -96,55 +95,4 @@ theorem cost (x : S.Handle r) (hd : 0 < S.d x.node) : S.splitTime x.node ≤ S.t
 
 end Source
 
-/-- Search upward for the least L with d < L^p. -/
-def rootLoop (p d : Nat) : Nat → Nat
-  | 0 => 1
-  | n+1 => let a := rootLoop p d n; if d < a^p then a else a+1
-
-theorem rootInv (p d n : Nat) :
-    let a := rootLoop p d n
-    0 < a ∧ a ≤ n+1 ∧ (a = n+1 ∨ d < a^p) ∧ (a = 1 ∨ (a-1)^p ≤ d) := by
-  induction n with
-  | zero => simp [rootLoop]
-  | succ n ih =>
-    dsimp only at ih ⊢
-    rw [rootLoop]
-    split
-    · omega
-    · rw [Nat.add_sub_cancel]
-      omega
-
-def radix (p d : Nat) := rootLoop p d d
-
-theorem radixPower {p : Nat} (_hp : 0 < p) (d : Nat) : (radix p d)^p ≤ 2^p*(d+1) := by
-  let L := radix p d
-  obtain ⟨pos,_,_,prev⟩ :
-    0 < L ∧ L ≤ d+1 ∧ (L = d+1 ∨ d < L^p) ∧ (L = 1 ∨ (L-1)^p ≤ d) := rootInv p d d
-  have small : L^p ≤ 2^p*(d+1) := by
-    by_cases one : L = 1
-    · rw [one, Nat.one_pow]
-      exact Nat.mul_pos (Nat.pow_pos (by decide : 0 < 2)) (by omega)
-    have up := Nat.pow_le_pow_left (show L ≤ 2*(L-1) by omega) p
-    rw [Nat.mul_pow] at up
-    exact Nat.le_trans up (Nat.mul_le_mul_left _ (by omega))
-  exact small
-
-theorem rootBound {p : Nat} (hp : 0 < p) (d : Nat) :
-    let L := radix p d
-    0 < L ∧ d < L^p ∧ L ≤ d+1 ∧ (L*L^p)^p ≤ (2^p * (d+1))^(p+1) := by
-  let L := radix p d
-  obtain ⟨pos,ub,stop,prev⟩ :
-    0 < L ∧ L ≤ d+1 ∧ (L = d+1 ∨ d < L^p) ∧ (L = 1 ∨ (L-1)^p ≤ d) := rootInv p d d
-  have h : d < L^p := by
-    rcases stop with e|e
-    · have le := Nat.pow_le_pow_right pos hp
-      rw [Nat.pow_one] at le
-      omega
-    exact e
-  refine ⟨pos,h,ub,?_⟩
-  have small := radixPower hp d
-  change (L*L^p)^p ≤ _
-  rw [Nat.mul_comm L, ← Nat.pow_succ, ← Nat.pow_mul, Nat.mul_comm (p+1), Nat.pow_mul]
-  exact Nat.pow_le_pow_left small _
-
-end Listing
+end Endpoint

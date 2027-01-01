@@ -1,605 +1,532 @@
+% AI4Math preprint starter, edition 2.0. Official JMLR preprint style.
 \documentclass[twoside,11pt]{article}
 \usepackage[preprint]{jmlr2e}
 \usepackage{amsmath}
 \usepackage{booktabs}
-\hypersetup{pdftitle={From Listing to Enumeration with Near-Linear Depth Overhead},pdfauthor={}}
-\ShortHeadings{From Listing to Enumeration with Near-Linear Depth Overhead}{}
+\hypersetup{pdftitle={From Listing to Enumeration with Linear Depth Overhead},pdfauthor={}}
+\ShortHeadings{From Listing to Enumeration with Linear Depth Overhead}{}
 \firstpageno{1}
-\newcommand{\pass}{\mathop{\rm pass}}
-\newcommand{\pay}{\mathop{\rm pay}}
-\newcommand{\batch}{\mathop{\rm batch}}
-\newcommand{\visit}{\mathop{\rm visit}}
-\newcommand{\capv}[2]{[#2]_{#1}}
+\newcommand{\Block}{\mathsf{Block}}
+\newcommand{\Walk}{\mathsf{Walk}}
+\newcommand{\Race}{\mathsf{Race}}
+\newcommand{\Ans}{\mathcal{A}}
 
 \begin{document}
-\title{From Listing to Enumeration\\with Near-Linear Depth Overhead}
+\title{From Listing to Enumeration with Linear Depth Overhead}
 \author{}
 \maketitle
 \thispagestyle{plain}
 
 \begin{abstract}
-A deterministic algorithm that lists all $t$ answers in time $O(f+tg)$ may
-keep the first answer private until almost the end. Suppose that fixing the
-next bit splits the problem in time $O(s)$, and that the three bounds are
-constructible and nonincreasing under splits. Write $d$ for the number of
-bits and $F=f+g+s$. For every fixed $\varepsilon>0$ we obtain preprocessing
-$O_\varepsilon((d+1)^{1+\varepsilon}F)$ and worst-case delay
-$O_\varepsilon(g)$, including termination. A second choice gives
-$O_\varepsilon((d+1)F)$ preprocessing and
-$O_\varepsilon((d+1)^\varepsilon g)$ delay. These bounds improve two
-tradeoffs asked about by Bringmann, Fischer and Wang. We pair unresolved
-instances across subtrees at several scales. A timeout certifies enough
-answers to pay for a completed recursive call. The last unpaired instance
-has no such certificate, so we bound the cost of every prefix inside that
-call separately.
+A program that lists all $t$ answers in time $O(f+tg)$ may reveal
+nothing until it finishes. Suppose a split of cost $O(s)$ fixes one
+of $d$ bits, the listing algorithm is deterministic, and the bounds
+are constructible and nonincreasing under splitting. We give a single
+deterministic reduction with preprocessing $O((d+1)(f+g+s))$ and
+worst-case delay $O(g)$, including termination. This attains the joint
+bound asked for in Section~8.8 of Bringmann, Fischer and Wang.
+The reduction races complete listings with a variable time limit.
+When both children time out, it halves the scale for the first
+recursive call (rounding up) and doubles it for the second. A bound on completed
+calls explains why the larger budget is affordable at every point
+in the second call. A different rule handles long paths on which
+only one child remains. The proof allows buffering and gives no
+small-space guarantee.
 \end{abstract}
 \begin{keywords}
-enumeration, output-sensitive algorithms, self-reducibility, worst-case delay
+enumeration, output-sensitive algorithms, constant delay, self-reduction
 \end{keywords}
 
 \section{Introduction}
 
-How long must a user wait for the first match in a large result set? A time
-bound for computing the whole set can give a poor answer. Even with a
-constant cost per match in the total bound, a program could spend $t$ steps
-before writing the first of $t$ answers. Buffering smooths a stream only
-once enough answers arrive on time.
+Consider a database query that returns many matches. A bound on the
+time to compute the whole result gives a user who requests ten matches
+little control over how long to wait. Even after an early answer there
+may be a long pause. We ask what follows from the total bound if the
+query can also be split into two disjoint queries by fixing the next
+bit of an answer.
 
-\citet[Definitions 28 and 30, Theorem 31]{bfw}, henceforth BFW, give a
-general reduction for deterministic listing on splittable instances. At
-depth $d\ge 1$ their overheads in preprocessing and delay are respectively
-$O(d^{2-\beta})$ and $O(d^\beta)$ for $0\le\beta\le1$. Their Section~8.8
-asks in particular whether $(d^{1.99},1)$, $(d,d^{0.99})$ or even $(d,1)$
-is possible, up to constant factors. We obtain the first two improvements.
-The simultaneous linear and constant endpoint remains open here.
+\citet[Section~8]{bfw}, henceforth BFW, gave a general reduction. Write
+$F=f+g+s$ for the sum of the additive listing cost, the cost per answer
+in the total bound, and the splitting cost. For depth $d\ge 1$ the
+preprocessing and delay bounds in their Theorem~31 are
+$O(d^{2-\beta}F)$ and $O(d^\beta g)$ for any fixed $0\le\beta\le1$.
+The earlier version of this project \citep{previous} gave two further
+choices. For any fixed $\varepsilon>0$, one can pair
+$O_\varepsilon(d^{1+\varepsilon}F)$ with $O_\varepsilon(g)$, or
+$O_\varepsilon(dF)$ with $O_\varepsilon(d^\varepsilon g)$.
+The constants in that argument grow with the number of levels.
+Taking $\varepsilon$ to zero does not give a uniform guarantee.
 
-BFW race the two children of a split. If neither listing finishes on time,
-both children have many answers. Our algorithm also races instances that
-survive a whole sequence of splits. This lets a higher level act on
-unresolved work from different subtrees. Simply charging each suspended
-call its full allowance can use up the preprocessing budget many times.
-We keep separate bounds for the signed cost of a completed stream and for
-its largest signed cost at any cut. The order in which a call hands off
-its remaining instances is essential to the second bound.
+We attain the last pair proposed under \emph{Improvements} in BFW
+Section~8.8. The main idea is to allow two recursive calls on siblings
+to have very different budgets. To limit the initial wait, we start the first
+on at most half the previous scale rounded up. By the time it
+returns, its answers have created enough slack to support a much
+larger budget in the second call. A long series of splits with just
+one outstanding child also permits an increase, for a different
+reason. It has used up part of the available depth. Both arguments
+use the same fixed exchange rate between work and answers.
 
-\section{Model and bounds}\label{sec:model}
+\section{Model and result}\label{sec:model}
 
-An instance $x$ has a set of distinct answers in $\{0,1\}^{d(x)}$.
-Write $t(x)$ for its cardinality. If $d(x)>0$, a split produces two
-instances $x_0,x_1$ of depth $d(x)-1$. A string $v$ is an answer to
-$x_i$ exactly when $iv$ is an answer to $x$. A deterministic lister
-computes the whole set in $O(f(x)+t(x)g(x))$ time, in any order. Splitting
-takes $O(s(x))$ time. Each of $f,g,s$ is nonincreasing on each split edge
-and can be evaluated in $O(f+g+s)$ time. No counts, partial progress
-guarantees or requested output quotas are supplied.
-
-We use the cost conventions of BFW, Sections~8.3--8.7. Depth is available,
-one can step a computation and buffer its output, and an answer with its
-fixed prefix can be reported within the output unit $O(g)$ at the root.
-In particular the delay unit is positive, as in their use of $f/g$. If
-zero is allowed as a numerical bound, a literal zero delay between two
-positive-cost prints is impossible even for a two-answer problem with
-all listing costs in $f$. We discuss representation costs in
-Section~\ref{sec:implementation}.
-
-Write $d,f,g,s$ for root values and $F=f+g+s$. Below, we absorb a common
-constant factor into these functions as in the proof of BFW Theorem~31.
-Thus $1\le g\le F$, one split costs at most $F$, and the listing time
-$\tau(x)$ at every descendant satisfies
-\begin{equation}\label{eq:envelope}
-   \tau(x)\le F+w(x),\qquad w(x)=g\,t(x).
-\end{equation}
-The weight $w$ is only for analysis. A handle records an instance and
-its fixed prefix. We always regard its answers as lifted to the root.
+As in BFW Definitions~28 and~30, each instance $x$ has a depth $d(x)$
+and a set $\Ans(x)\subseteq\{0,1\}^{d(x)}$ of distinct answers.
+Write $t(x)=|\Ans(x)|$. At positive depth, splitting $x$ yields two
+instances $x_0,x_1$ of depth $d(x)-1$, with
+$z\in\Ans(x_i)$ exactly when $iz\in\Ans(x)$. A deterministic listing
+algorithm computes all answers in time $O(f(x)+t(x)g(x))$. Splitting
+takes time $O(s(x))$. Each of $f,g,s$ is nonincreasing on every split
+edge, and each can be evaluated in time $O(f+g+s)$ at the given
+instance. We use the reporting and simulation conventions of BFW
+Sections~8.3--8.7. Depth is available, runs can be stepped, answers
+can be buffered, and reporting one complete answer, including its fixed
+prefix, fits the positive root delay unit $O(g)$. Section~\ref{sec:ram}
+discusses implementation costs.
 
 \begin{theorem}\label{thm:main}
-Fix an integer $p\ge1$. Take positive integers $q,b$ and put $L=qb$,
-with $d<L^p$. There is a deterministic enumeration algorithm with
-preprocessing $O_p(b L^p F)$ and worst-case delay $O_p(qg)$, including
-the time from the last answer to termination. It detects an empty result
-within the preprocessing bound. The bounds use ordinary counters for the
-chosen parameters.
+Under these assumptions, one deterministic algorithm takes
+$O((d+1)F)$ time to report the first answer or determine that
+there is none. Each subsequent answer, and termination after the last
+answer, takes $O(g)$ time in the worst case. Here $d,f,g,s$ are root
+values, $F=f+g+s$, and the constants are independent of depth.
 \end{theorem}
 
-\begin{corollary}\label{cor:ends}
-For each fixed $p\ge1$ the following pairs of preprocessing and delay
-bounds are attainable, with constants depending on $p$.
-\begin{align*}
- &\bigl(O_p((d+1)^{1+1/p} F),\ O_p(g)\bigr),\\
- &\bigl(O_p((d+1) F),\ O_p((d+1)^{1/p}g)\bigr).
-\end{align*}
-\end{corollary}
-\begin{proof}
-Choose the least positive $L$ with $L^p>d$. Then $L^p\le 2^p(d+1)$,
-since for $L>1$ we have $L\le2(L-1)$ and $(L-1)^p\le d$. Use
-$(q,b)=(1,L)$ and $(L,1)$ in Theorem~\ref{thm:main}.
-\end{proof}
-
-With $p=2$ the first pair gives depth exponent $3/2$ at constant delay
-overhead, and the second gives exponent $1/2$ in delay at linear startup
-overhead. Taking a fixed $p\ge1/\varepsilon$ gives the bounds in the
-abstract. Stopping after $r$ answers also yields strong listing in
-$O_p(b L^p F + qg\min\{r,t\})$ time, since $qg\le bL^p F$ covers the last
-check. We derive this facility from the algorithm.
-
-\section{A producer with several levels}\label{sec:producer}
-
-The producer issues a stream of events. The event $\pay(n)$ records
-$n$ units of work. A $\batch$ commits all answers of a finished run to a
-queue, possibly none. The preceding work includes preparing that batch.
-A $\pass(x)$ hands an unresolved handle to the next part of the
-algorithm. Each consumer of a pass pays $F$. For analysis a pass that
-still awaits a consumer carries that charge provisionally. Only batches
-are available for reporting.
-
-\paragraph{One pending handle.}
-Given a stream and a budget parameter $B$, the following procedure
-collects its passes. Start with no pending handle. Forward payments
-and batches as they occur. On every incoming $\pass(x)$ issue
-$\pay(F)$ and process the arrival as follows.
-\begin{enumerate}
-\item If the slot is empty, put $x$ there and resume the input stream.
-\item Otherwise let $y$ be the waiting handle. Start fresh listings of
-$y,x$ and alternate one step of each for at most $F+B$ rounds. Pay twice
-the number of rounds used.
-\item If a listing finishes within the limit, commit the first finisher's
-batch and retain the other handle. A tie goes to $y$. Discard all
-uncommitted results and computation states.
-\item If both runs time out, retain $x$ and issue $\pass(y)$.
-\end{enumerate}
-At the end, pass the waiting handle if present, even if its solution set
-is empty. A later race involving a retained handle starts from scratch.
-By~\eqref{eq:envelope}, a double timeout implies $w(y),w(x)>B$.
-Consequently \emph{every pass followed by another event in this
-collector's output has weight greater than $B$}. Only a final pass can
-lack the certificate.
-
-The time of a successful race with winner of weight $e$ is at most
-$2(F+e)$ and at most $2(F+B)$. No size comparison follows from the
-order of completion. With $F=g=4$ and $B=8$, a two-answer run taking
-six steps beats a one-answer run taking eight, within the time limits.
-
-\paragraph{Composition.}
-Let $E_0(x)$ list and commit at depth zero. At positive depth it pays
-$F$ for a split and passes the two children in bit order. To define
-$E_{k+1}$ from $E_k$, fix
-\[
-                   B=bL^k F .
-\]
-Use the following recursive procedure, with a fresh slot for each
-positive value of $m$ in each invocation.
-\begin{itemize}
-\item $\visit(0,x)$ issues just $\pass(x)$.
-\item $\visit(m+1,x)$ runs the collector on $E_k(x)$. Forward its
-payments and batches. Replace each pass of $y$ from the collector
-immediately by $\pay(F)$ followed by $\visit(m,y)$. Suspend the
-collector until this call returns.
-\end{itemize}
-Set $E_{k+1}(x)=\visit(L,x)$. Passes from a replacement call go directly
-to the caller's output. They do not enter the suspended slot. The two
-$F$ charges, for accepting an incoming handle and for invoking a
-replacement, are distinct. In particular the last handoff pays as well.
-The parameters $(k,m)$ decrease lexicographically in recursive calls
-when ordered by level first, so these streams are finite.
-
-\begin{lemma}\label{lem:coverage}
-The batches and the full answer sets of the passes of $E_k(x)$ together
-form a disjoint partition of the answers to $x$. Each passed handle has
-depth at most $d(x)-L^k$.
-\end{lemma}
-\begin{proof}
-The split identity gives both statements for $E_0$, including the leaf
-case with no passes. During collection, count the waiting handle as
-unresolved. Each race replaces two disjoint sets by the same two sets,
-one committed or passed and the other held. The final handoff empties
-the slot. Substituting a stream covering a passed set preserves the
-partition. If passes of $E_k$ drop at least $L^k$ bits, collection
-preserves this drop. Induction on $m$ now gives a drop of at least
-$mL^k$ for passes of $\visit(m,x)$, which proves the next level.
-\end{proof}
-
-In particular $E_p$ at the root has no passes. Its order can depend on
-the running times, and no answer from an interrupted run is visible.
-
-\paragraph{Example of a suspended call.}
-Take $F=g=b=1$, $L=q=2$, $p=3$, and all strings of length five.
-Let $\tau(x)=1+t(x)$. Level one allows two rounds per race.
-At the root neither half finishes. While the right half waits, the
-left half is split and its two children also time out. Thus the
-first two passes to level two represent the prefixes $00$ and $01$.
-Each has eight answers, far above the level-two budget of three
-rounds. Level two passes $00$ for immediate processing and holds $01$.
-Even the right half at the root is still waiting.
-
-When that processing returns, the next handle arriving from the
-original level-one stream represents $10$. Indeed the final handoff of
-the right half leads to another split and timeout. The next race in
-the original level-two slot therefore pairs $01$ with $10$ across the
-first split, starting the listing at $01$ anew. This is why one cannot
-charge only races between siblings or assume that an earlier
-unsuccessful run can simply be resumed.
-
-\section{Charging a collector}\label{sec:mix}
-
-The analysis assigns a signed score $\rho(C,Z,H,u)$ to each event.
-Write $\capv{H}{v}=\min\{H,v\}$. A batch of $r$ answers has weight
-$e=gr$. The three scores are
-\[
-   \pay(n)\ \mapsto\ n,\qquad
-   \batch\ \mapsto\ -Ce,\qquad
-   \pass(x)\ \mapsto\ F+u-Z\capv{H}{w(x)} .
-\]
-The credit for handing off an unresolved set is capped. The term $u$
-will allow for work done on that set by a subsequent call. Write
-$N_\rho(T)$ for the total score of stream $T$, and $P_\rho(T)$ for its
-largest prefix score, including the empty prefix and the whole stream.
-For concatenation we have
-\begin{equation}\label{eq:concat}
- N_\rho(TU)=N_\rho(T)+N_\rho(U),\qquad
- P_\rho(TU)=\max\{P_\rho(T),N_\rho(T)+P_\rho(U)\}.
+As in the proof of BFW Theorem~31, absorb a common constant factor
+into the three integer bounds. Compute their root values once.
+Each descendant split costs at most $F$, and a complete run on any
+descendant $x$ takes time $\tau(x)$ satisfying
+\begin{equation}\label{eq:basic}
+  1\le g\le F,\qquad \tau(x)\le F+v(x),\qquad v(x)=g\,t(x).
 \end{equation}
-Let $M(T)$ sum the weights of all batches and all passed handles in $T$,
-without a cap. Payments contribute zero.
+The weight $v(x)$ is hidden from the algorithm. A handle for $x$
+records its fixed prefix. We identify the answers below it with
+their extensions to the original answer space. Thus the two
+children partition the answers of their parent and their weights
+add. A depth-zero handle has at most one answer.
 
-\begin{lemma}[Collector]\label{lem:mix}
-Let $F\le B$ and $c,h,z,u\ge0$ satisfy
-\begin{equation}\label{eq:afford}
-                   u+2B+4ch\le zB .
+\paragraph{Prior tools.}
+The timeouts and races below build on BFW Lemmas~36 and~38.
+We also use the buffering argument of BFW Lemma~35, related to the
+scheduling lemma of \citet{ck}. The main issue is how to produce the
+prefix bound needed by that last step. Geometric amortization
+\citep{cs} takes an incremental guarantee as input. Push-out
+amortization \citep{uno} bounds the average cost of an iteration
+under a local condition on a recursion tree. A total or average bound
+alone allows the entire cost to precede the first answer.
+
+There are also specialized ways to extract a requested number of
+answers. For cycles, \citet[Section~3.2]{sz} use induced subgraphs in
+a vertex order, and \citet[Lemma~5.1]{est} give a threshold procedure
+for even cycles. The split interface here gives no quota operation,
+cardinality or access to the future stopping time of a listing.
+
+\section{The schedule}\label{sec:sched}
+
+A \emph{payment} adds to the work clock. A \emph{commit} makes the
+completed batch available in an internal queue. The public clock
+will read that queue separately. For a positive integer $m$, set
+\[
+                 K_m=F+2mF.
+\]
+In $\Race(a,b,m)$ start two private runs from scratch. Give them
+one step each per round until the first halt or through $K_m$ rounds.
+Check also for an initial halt. Break ties to the left. Pay twice
+the number of rounds used. On success commit just the winner's
+entire batch, which can be empty. On double timeout commit nothing.
+Discard all uncommitted work, even if the other run also finished.
+A probe of $x$ uses $\Race(x,x,m)$, with both copies charged.
+
+We use a size certificate only on double timeout. In that case \eqref{eq:basic} implies
+\begin{equation}\label{eq:slow}
+                       v(a),v(b)>2mF .
 \end{equation}
-Set $D=\rho(c,c,h,0)$ and $R=\rho(4c+2+z,z,B,u)$.
-Collect a stream $T$ starting with a pending handle of weight $v$, or
-with an empty slot and $v=0$. Let $Y$ be the resulting stream, including
-the final handoff if any. Then
-\begin{align}
- N_R(Y)+4c\capv{h}{v}+z\capv{B}{v+M(T)}
-      &\le 4N_D(T)+4ch+F+u, \label{eq:full}\\
- P_R(Y)+4c\capv{h}{v}
-      &\le 4P_D(T)+4ch+6B+u . \label{eq:cut}
-\end{align}
-\end{lemma}
-\begin{proof}
-Induct on the length of $T$, allowing any initial slot. Put
-$A(v)=4c\capv{h}{v}$ and $K(v)=z\capv{B}{v}$. Write $T'$ for the tail
-after its first event, $v'$ for the new pending weight, and $J$ for the
-collector output caused by that event, before processing $T'$. For
-nonempty $T$ with first event of score $\delta$ under $D$, it suffices
-to prove
-\begin{equation}\label{eq:local}
- N_R(J)+A(v)-A(v')+
- K(v+M(T))-K(v'+M(T'))\le4\delta .
+The winner on success can have \emph{more} answers. For instance,
+take $(f,g,s)=(2,10,1)$ and the strings $000,001,010,100$.
+A root run of time 42 exceeds $K_1=39$. The left child with three
+answers can finish in six steps and the right child with one answer
+in eight. All times respect $f+gt$. The larger set arrives first.
+
+A block at scale $m$ starts with a probe. After a failed probe it
+can make up to $m$ consecutive splits along a path. The auxiliary
+procedure $\Walk$ has $r$ such steps left. The initial call is
+$\Block(x,1)$ at the root. The following code uses the automatic
+commit rule of $\Race$.
+
+\begin{quote}
+\begin{tabbing}
+\quad\=\quad\=\quad\=\quad\=\kill
+$\Block(x,m)$\\
+\>If $\Race(x,x,m)$ succeeds, return.\\
+\>Run $\Walk(x,m,m)$.\\[3pt]
+$\Walk(x,m,r)$\\
+\>If $r=0$, run $\Block(x,2m)$ and return.\\
+\>If $d(x)=0$, pay for a complete listing, commit it and return.\\
+\>Pay $F$ to split $x$ into $a,b$. Run $\Race(a,b,m)$.\\
+\>If one run wins, let $y$ be the other child.\\
+\>\>Run $\Walk(y,m,r-1)$ and return.\\
+\>If both time out, run $\Block(a,\lceil m/2\rceil)$ to completion.\\
+\>Then run $\Block(b,2m)$.
+\end{tabbing}
+\end{quote}
+
+Every transition to a child decreases depth. At a fixed depth the only
+possible chain without a split goes from a zero-step walk to a new
+block to a positive-step walk. This proves termination. Induction in
+the same order proves coverage. On success the winner's subtree is
+never visited again. On double timeout both untouched subtrees are
+covered in turn. The partition property ensures that no answer is
+committed twice. Calls return after their last instruction, with no
+extra listing on return.
+
+To see the two uses of doubling, consider a walk with $m=4$.
+Four wins take us four levels deeper and trigger a probe at scale
+eight. A double timeout at the very first split instead starts
+the left child at scale two. The right child waits for that entire
+call before starting at scale eight. Its startup can therefore use
+the first child's \emph{final} bound, even if that child had a long
+initial silence.
+
+\section{One estimate for every prefix}\label{sec:bound}
+
+For a prefix of an execution, let $W$ be its payments and $j$ the
+number of answers committed in it. Define its net work by
+\[
+                         D=W-256gj .
+\]
+An execution has a peak $P$, the maximum $D$ over \emph{all} its
+prefixes, and a final value $Q$, its $D$ at completion. Include the
+empty prefix, the cut after a payment but before the associated
+commit, and the entire execution. Values are relative to entry into
+the call. For executions $A,B$ performed in that order,
+\begin{equation}\label{eq:seq}
+   P(AB)=\max\{P(A),Q(A)+P(B)\},\qquad Q(AB)=Q(A)+Q(B).
 \end{equation}
-Indeed the change in $K$ is nonnegative in every case below. Adding
-the tail induction bound gives~\eqref{eq:full}. For a cut after $J$,
-drop the change in $K$ and use $P_D(T)\ge\delta+P_D(T')$ to
-obtain~\eqref{eq:cut}. For a cut in $J$ caused by a batch or pass we have
-$P_R(J)\le 6B+u$, so $A(v)\le4ch$ and $P_D(T)\ge0$ suffice.
+Indeed, each cut is either in $A$ or past all of $A$ and partway
+through $B$. For a nonnegative payment with no commit, it suffices
+to check the end of the payment.
 
-If $T$ is empty, an occupied slot produces a single pass of score
-$F+u-K(v)$ and peak at most $F+u$. The empty slot produces nothing.
-Both inequalities follow.
-
-A payment of $n$ leaves $A,K$ unchanged and costs $n\le4n$. For this
-case alone the cut inside $J$ uses $P_D(T)\ge n$ directly. On a batch
-of weight $e$, $A$ is unchanged and the change in $K$ lies in $[0,ze]$.
-Its score $-(4c+2+z)e$ therefore suffices for $4\delta=-4ce$.
-
-Now let the incoming pass have weight $r$. Thus $4\delta=4F-A(r)$.
-If the slot is empty, $J$ is just $\pay(F)$, $v'=r$, and the change in
-$K$ is zero. This proves~\eqref{eq:local} and the cut bound for this case.
-
-If a race succeeds, denote the winning and remaining weights by $e,\ell$.
-We have $v'=\ell$ and
-\[
-                  A(v)+A(r)=A(e)+A(\ell).
-\]
-The change in $K$ is between zero and $ze$. Including the incoming
-charge, $J$ costs at most $3F+2e$ before committing the batch. Thus
-the left side of~\eqref{eq:local}, plus $A(r)$, is at most
-\[
-            3F+2e-(4c+2+z)e+A(e)+ze\le 3F .
-\]
-For a cut before the batch the other time bound gives
-$3F+2B\le5B$. The batch can only lower the score. This covers either
-winner and any number of earlier restarts.
-
-On double timeout, $v,r>B$, the old handle is passed and $v'=r$.
-Both $K$ terms equal $zB$. Now $N_R(J)=4F+2B+u-zB$, including the
-outgoing pass. The left side of~\eqref{eq:local}, plus $A(r)$, is
-at most $4F+2B+u-zB+4ch\le4F$. Before the outgoing pass the peak is
-at most $3F+2B$ and the complete score is at most $4F$. This finishes
-the induction.
-\end{proof}
-
-\section{Substitution and the last unresolved handle}\label{sec:bounds}
-
-We show how to combine $L$ rounds at one level. Suppose a lower
-producer on every $x$ has stream $T$ satisfying Lemma~\ref{lem:coverage}
-with drop $\Delta$, and
-\begin{equation}\label{eq:low}
-    N_D(T)\le ch,\qquad P_D(T)\le bch,\qquad D=\rho(c,c,h,0).
-\end{equation}
-Assume the parameters for the next level obey
-\begin{equation}\label{eq:balance}
-  1\le c\le a,\qquad F\le h\le B\le bch,\qquad aB=Lch .
-\end{equation}
-Write $R_z=\rho(4c+2+z,z,B,0)$. In particular the next lemma measures
-both completed and incomplete calls using $R_{16a}$.
-
-\begin{lemma}\label{lem:rounds}
-For $0\le m\le L$, let $U_m(x)$ be the stream of $\visit(m,x)$ using
-this lower producer and $B$. Then
-\begin{align}
- N_{R_{16a}}(U_m(x)) &\le 9(m+1)ch-16a\capv{B}{w(x)},\label{eq:roundn}\\
- P_{R_{16a}}(U_m(x)) &\le 15(m+1)bch .\label{eq:roundp}
-\end{align}
-\end{lemma}
-\begin{proof}
-At $m=0$ the only event is a pass, so $F\le ch$ suffices. Assume the
-bounds for $m$ with $m+1\le L$. Put
-\[
-                u=9(m+1)ch\le9aB,\qquad V=15(m+1)bch .
-\]
-Let $Y$ be the collector stream on $T$ for input $x$ before substitution.
-The collector starts empty and $M(T)=w(x)$ by coverage.
-
-\paragraph{Completed calls.}
-Replacing $\pass(y)$ by $\pay(F)$ and $U_m(y)$ has total score at
-most $F+u-16a\capv{B}{w(y)}$ by~\eqref{eq:roundn}. Hence the total
-after substitution is bounded by the total of $Y$ scored with
-$\rho(4c+2+16a,16a,B,u)$. Equation~\eqref{eq:afford} holds because
-$2B+4ch\le6aB$ and $u\le9aB$. Applying~\eqref{eq:full} gives
-\[
- N_{R_{16a}}(U_{m+1}(x))+16a\capv{B}{w(x)}
- \le 4ch+4ch+F+u\le 9ch+u .
-\]
-This is~\eqref{eq:roundn} at $m+1$.
-
-\paragraph{A cut inside the computation.}
-Here we use a second score for $Y$ with no allowance $u$.
-We claim that
-\begin{equation}\label{eq:last}
- P_{R_{16a}}(U_{m+1}(x))\le P_{R_{6a}}(Y)+F+V .
-\end{equation}
-For a pass followed by any further event in $Y$, the timeout
-certificate gives $w(y)>B$. Its entire replacement therefore scores
-at most
-\[
-             F+u-16aB\le F-6aB ,
-\]
-the score of that pass under $R_{6a}$. Payments have the same score
-and batches have weakly smaller score under $R_{16a}$.
-
-For a cut inside a replacement, including its right endpoint, take
-the prefix of $Y$ immediately before the pass. All earlier replacements
-are covered by the previous comparison. The current replacement adds
-at most $F+V$ by~\eqref{eq:roundp}. For any other cut, all completed
-replacements have a subsequent event in $Y$, so the same comparison
-alone suffices. This proves~\eqref{eq:last}. In particular a final
-uncertified pass never needs to satisfy the complete replacement
-comparison, even if its answer set is empty.
-
-Apply~\eqref{eq:cut} with $z=6a$ and with the allowance set to zero,
-which is feasible by~\eqref{eq:balance}. Then~\eqref{eq:last} gives
-\[
- P_{R_{16a}}(U_{m+1}(x))\le
-  4bch+4ch+6B+F+V\le 15bch+V .
-\]
-Thus the increase in the prefix bound is independent of $m$. Repeating
-this argument covers every unfinished invocation on the stack.
-\end{proof}
-
-\begin{proposition}\label{prop:prefix}
-Let $C_k=3\cdot48^k$. For every prefix of $E_p$ at the root, including
-the full stream, its paid work $W$ and number $j$ of committed answers
-satisfy
-\begin{equation}\label{eq:prefix}
-                W\le C_p b L^p F+C_p qg j .
-\end{equation}
-\end{proposition}
-\begin{proof}
-At level zero take $c=3,h=F$. A leaf pays at most $F+g\le2F$ and a
-split with two passes scores at most $3F$ at every cut. Thus
-\eqref{eq:low} holds. For level $k\ge1$ use $c=C_k q$ and
-$h=bL^{k-1}F$. In both cases $ch=C_k L^k F$. To step from level $k$
-to $k+1$ set $a=C_k q$ and $B=bL^kF$. These choices satisfy
-\eqref{eq:balance} since $L=qb$.
-
-At $m=L$, Lemma~\ref{lem:rounds} gives total at most $18aB$ and peak
-at most $30baB$, using $L+1\le2L$. Both coefficients $4c+2+16a$ and
-$16a$ are at most $48a$. Increasing both to $48a$ can only decrease
-every prefix score. This proves~\eqref{eq:low} at the new level with
-parameters $48a=C_{k+1}q$ and $B$. At level $p$ there are no passes by
-Lemma~\ref{lem:coverage}. A prefix now scores exactly $W-C_p qg j$,
-which proves~\eqref{eq:prefix}.
-\end{proof}
-
-\section{From committed batches to worst-case delay}\label{sec:implementation}
-
-\begin{proof}
-We prove Theorem~\ref{thm:main}.
-Put $S=C_p bL^p F$ and $G=C_p qg$. First work with the charged clock.
-At times $S+(i+1)G$, for $i=0,1,\ldots$, pop the next answer from a
-first-in first-out queue or terminate if it is empty. Include batches
-committed exactly at the indicated time. This is the buffering argument
-of BFW Lemma~35, related to the scheduling lemma of \citet{ck}.
-
-Suppose $i<t$ and at most $i$ answers have been committed by this
-deadline. By coverage some event remains. The first event the clock
-cannot yet afford must have positive cost, hence is a payment. The
-prefix through that payment has work greater than $S+(i+1)G$ and
-contains at most $i$ answers, contradicting~\eqref{eq:prefix}. The whole
-stream finishes by $S+tG$, even with a silent tail. Thus the next slot
-after the last answer correctly terminates. If $t=0$ the first slot
-terminates. We have $G\le S$.
-
-We detail how to implement the charged clock up to constant factors.
-Evaluate the root bounds once and precompute the $p$ budgets.
-With word operations on the parameters, this costs $O_p(F)$ for given
-$q,b$. The choice in Corollary~\ref{cor:ends} can be found by trying
-integers from one through $d+1$ in $O_p(d+1)$ time, within startup.
-Those powers need only a fixed number of words for fixed $p$. One can
-count down each delay interval separately, without storing $t$.
-
-Run the producers as suspended procedures. Send committed batches
-directly to the common queue and pass a pointer to the current
-recipient for unresolved handles. A replacement inherits the recipient,
-so forwarding across suspended calls takes constant time. Keep the
-pending handle and the return address in the frame. A handle points
-to its input and a persistent path of packed words, extended by one bit at a split.
-Keep the last, possibly partial, word in the handle. Store each
-completed word with a link to its predecessor.
-This avoids copying prefixes on descent.
-
-Each race interleaves ordinary simulations from the original inputs.
-For example, use private work space and log changes to writable inputs
-for restoration. The two handles are disjoint subproblems and need
-no communication. In the RAM model one may reserve two extra fields per input cell,
-one for each simulator. A field is either unset or holds a private
-version of that cell. Keep a list of touched fields for resetting.
-Use initially zero storage for new cells and separate regions for
-scratch space and redirected output. Two fixed simulation slots
-suffice since a race ends before its caller continues. Clearing or
-undoing touched memory costs at most a constant per step already taken.
-Redirect each run's output to a private sequence as it is written.
-A completed sequence with its prefix can be linked into the queue
-in constant time. Skip empty sequences. Access to the next buffered
-answer and reporting it cost $O(g)$ under the convention in
-Section~\ref{sec:model}. For example, fixed-word tuples support prefix
-restoration by shifts and masks. For longer packed answers one can read the path
-backwards into an output array in time proportional to its word length. If an application writes long bit
-strings explicitly, the cost of writing a complete answer must fit
-its delay unit. No change to the answer itself is allowed.
-
-For clarity, the control cost has a prefix bound too. Up to any cut,
-each replacement is preceded by a payment of $F$. Between such starts
-an invocation can initiate at most $p$ lower levels along a descending
-chain. If $r$ replacements have started, the number of frames started is
-$O_p(1+r)$. Returns cost at most the number of starts.
-Each base invocation issues at most two passes and each invocation
-with zero rounds at most one. Every arrival pays $F$ even if it never
-races. Every race yields at most one batch or one outgoing pass. These
-observations bound all control work so far by $O_p(1+W)$, including
-empty batches and unwinding a stack. For a cut during a paid operation
-one may charge its entire payment, using the prefix before any new
-batch. The same bound covers work just before commitment.
-
-It follows that for an appropriate fixed factor depending on $p$,
-the actual producer satisfies the same prefix inequality with $S,G$
-inflated by that factor. Apply the slot argument to this actual step
-counter, pausing it for each external report. Those reports add
-$O(g)$ per slot. This proves the stated time bounds.
-\end{proof}
-
-\section{Consequences and relation to other methods}
-
-\paragraph{Colored projections.}
-For a fixed pattern hypergraph $H$ and fixed projected positions $I$,
-consider the colored problem of BFW Theorem~8. Each answer is a
-distinct tuple at positions $I$ that extends to a color-respecting copy
-of $H$. Let $n\ge1,m$ denote the vertex and edge counts of the host.
-Suppose the deterministic listing bound is $O(f(n,m)+t g(n,m))$ with
-the monotonicity and evaluation hypotheses of that theorem. Write
-$A=f+g+n+m$ and $D_n=1+\log_2 n$. Corollary~\ref{cor:ends} gives,
-for fixed $p,H$,
-\[
-   \bigl(O(A D_n^{1+1/p}),\,O(g)\bigr)
-   \quad\text{or}\quad
-   \bigl(O(A D_n),\,O(g D_n^{1/p})\bigr).
-\]
-Indeed, give all vertices original labels of $\lceil\log_2 n\rceil$
-bits, retaining the label width in all descendants. The depth is
-$|I|\lceil\log_2 n\rceil$. As in BFW Section~8.4, fixing one bit
-filters the corresponding color class and deletes incident edges
-of removed vertices. Since the colors are separate, this preserves
-exactly the required extensions. Retain surviving isolated vertices.
-Local indices can be compacted with a map back to original labels.
-A scan makes both children in $O(1+n+m)$ time and neither size grows.
-The initial relabeling costs $O((n+m)D_n)$, absorbed in either bound.
-For a fixed pattern the projected tuple fits a constant number of
-vertex words. The improvement concerns the conversion factor, even
-when other logarithmic factors in a particular lister remain.
-
-\paragraph{Scope of the reduction.}
-The race and final buffering are based on BFW Lemmas 38 and 35.
-The new step is to compose races on streams of remaining handles and
-prove~\eqref{eq:last} at each scale. BFW Theorem~31 at $\beta=1/2$
-already gives the first preprocessing exponent for $p=2$, with a
-$\sqrt d$ factor in the delay. Choosing $\beta=0$ removes that factor
-at quadratic preprocessing overhead.
-
-Geometric amortization \citep{cs} begins with an incremental guarantee
-for each requested prefix and addresses space usage. A complete listing
-time alone does not give that premise. Graph algorithms may also exploit
-more structure. For example, \citet[Section 3.2]{sz} use searches on
-induced subgraphs, and \citet[Section 5]{est} use a prescribed-output
-routine for even cycles. \citet{bg} apply the colored conversion to
-triangle listing. These uses do not supply a generic early-output
-interface for an arbitrary lister. We are unaware of a previous
-general bound giving either improvement above.
-
-\section{Checks and limitations}\label{sec:checks}
-
-The accompanying Lean~4 development proves the finite inequalities
-and coverage for all admissible inputs. Its interface fixes a policy
-before the instance, with branching on leaf tests, splits and race
-outcomes. The four acceptance theorems cover abstract handles, the
-bit-string model with rounded parameters, the joint bound and the
-linear preprocessing endpoint. They include the slot test and the
-total time bound. The formal semantics represents a completed run by
-its hidden duration and answer list. Simulation on a machine,
-constructibility, representation costs, the asymptotic interpretation
-and the colored application are paper arguments.
-
-An independent Python interpreter steps both listings in each race.
-For $p=2$ it checks both endpoints on every subset at depths zero
-through four (65,814 subsets). For stress tests we chose 32 subsets at each of depths 6, 8, 10 and
-12. We paired each subset with two timing rules, one tight and one
-allowing different rates on different handles. We ran each of the 256
-resulting cases with nine schedules.
-The latter runs include 258,088 double timeouts and 15,172 races won
-by a handle with more answers. The checks compare against the original
-sets and inspect every payment, including the tail. Three negative controls deliberately remove
-a batch, repeat an answer, and delay a batch past an initial deadline.
-The interpreter rejects all three.
-
-\begin{table}[htbp]
-\centering
-\begin{tabular}{rrrr}
+\begin{lemma}\label{lem:contract}
+Let $n$ bound the remaining depth, $m\ge 1$ and $0\le r\le m$.
+Put $v=v(x)$. The following bounds hold simultaneously.
+\begin{center}
+\begin{tabular}{lll}
 \toprule
-Depth & BFW sibling races & $p=2,\ q=1$ & $p=2,\ b=1$\\
+Call & Upper bound on $P$ & Upper bound on $Q$\\
 \midrule
-8   & 95      & 109    & 87\\
-63  & 7,420   & 2,257  & 657\\
-255 & 126,970 & 17,307 & 2,609\\
+$\Block(x,m)$ & $(72n+48m)F$
+    & $2F-160\min\{mF,v\}$\\
+$\Walk(x,m,r)$ & $(72n+96m-60r)F$
+    & $(2+3r)F-160\min\{2mF,v\}$\\
 \bottomrule
 \end{tabular}
-\caption{Charged work to the first nonempty internal batch on implicit
-full binary trees. The BFW comparison uses $\beta=0$. All runs use
-$F=g=1$, a unit split, listing time $1+t(x)$ and the same tie rule.
-The new procedures also pay for all transfers.}\label{tab:cost}
+\end{center}
+\end{lemma}
+
+The minimum lets us state bounds for calls on \emph{arbitrary}
+handles, including empty ones. At a double timeout it takes its
+full budget value for each child. This is why we can afford an
+increase of scale without changing the coefficient of $gj$.
+
+\begin{proof}
+Induct on $n$, first proving the positive-step walk bounds at that
+depth, then the block bounds and finally the zero-step walk bounds.
+Write $B=(72n+96m-60r)F$ for the walk peak allowance. It is at
+least $(72n+36m)F$.
+
+\paragraph{Positive-step walk at a leaf.}
+There is at most one answer. The cost is at most $F+v\le 2F$, so
+the peak fits. The final value is at most $F-255v$, which satisfies
+the claimed bound. This covers the only positive-step walk case
+when $n=0$.
+
+\paragraph{A child finishes within the limit.}
+At positive depth pay $F$ for the split. The split and the two
+simulations together cost at most
+\[
+                J=F+2K_m=(3+4m)F\le B .
+\]
+Let the winner have weight $u$ and the other child weight $w$, so
+$v=u+w$. By \eqref{eq:basic} the same work is at most $3F+2u$.
+Immediately after the commit its net contribution is thus at most
+$3F-254u$. The remaining walk has parameters $n-1,m,r-1$, so its
+own peak is at most $B-12F$. Equation~\eqref{eq:seq} bounds the
+combined peak by $B$. The final value is bounded by
+\begin{align*}
+  3F-254u + (2+3(r-1))F-160\min\{2mF,w\}
+    &\le (2+3r)F-160\min\{2mF,u+w\} .
+\end{align*}
+Here $u+\min\{2mF,w\}\ge\min\{2mF,u+w\}$. In particular, an
+empty winning batch need not pay for the split. The decrease of
+$r$ accounts for it.
+
+\paragraph{Both children time out.}
+Now the initial work is $J$ and there is no commit. Put
+$c=\lceil m/2\rceil$, so $m\le 2c\le m+1$. By \eqref{eq:slow}
+and the induction hypothesis the first and second blocks have
+final values at most
+\[
+                 (2-160c)F\quad\text{and}\quad(2-320m)F ,
+\]
+respectively. Apply \eqref{eq:seq} twice. For cuts inside the first
+block, including entry, the peak is bounded by
+\begin{align*}
+   J+(72(n-1)+48c)F
+    &\le (72n+28m-45)F \le B .
+\end{align*}
+At cuts in the second block the first one has completely returned,
+so the bound is
+\begin{align*}
+    J+(2-160c)F+(72(n-1)+96m)F
+    &\le (72n+20m-67)F \le B .
+\end{align*}
+The first calculation uses the upper bound on $c$, the second its
+lower bound. They also hold for $m=1$, when the first child's
+scale cannot decrease. The combined final value is at most
+\[
+      (7+4m-160c-320m)F\le (2+3r)F-320mF .
+\]
+This gives the walk bound since $v>2mF$. The work paid before
+the children includes both failed runs even if a child next probes
+the very same instance.
+
+\paragraph{Entry to a block.}
+If the probe succeeds, its cost is at most $2K_m\le 6mF$ and
+also at most $2F+2v$. The peak fits and the final value is at most
+$2F-254v$. If it times out, then $v>2mF$. The walk just proved,
+with $r=m$, gives a peak including the probe of at most
+\[
+      2K_m + (72n+36m)F \le (72n+48m)F .
+\]
+Its stronger final estimate pays for the failed probe since
+\[
+      2K_m + (2+3m)F - 320mF
+        = (4-313m)F \le (2-160m)F .
+\]
+
+\paragraph{Exhaustion of the walk budget.}
+At $r=0$ both expressions for the walk are exactly the bounds
+for $\Block(x,2m)$ at the same depth, already established. This
+completes the induction.
+\end{proof}
+
+In particular, across any number of suspended calls, a prefix at
+the root satisfies
+\begin{equation}\label{eq:root}
+             W\le (72d+48)F+256gj .
+\end{equation}
+This includes the entire tail even if it produces no further answer.
+No call needs to inspect or maintain $D$, $P$, $Q$ or $v$.
+
+\section{Clocks and implementation}\label{sec:ram}
+
+\paragraph{From a prefix bound to slots.}
+Suppose a producer commits each of the $t$ answers exactly once
+and every prefix costs at most $S+Gj$ for $j$ committed answers.
+Use a first-in first-out queue and schedule slot $i$, starting at
+$i=0$, at producer time
+\[
+                            S+(i+1)G .
+\]
+Pop one answer if available and otherwise halt. Include commits
+exactly at the slot boundary. If $i<t$ but at most $i$ answers are
+committed, some work is still needed. The first payment the clock
+cannot afford brings the prefix cost strictly above the deadline,
+with at most $i$ answers committed. This contradicts the prefix bound.
+The entire execution finishes by $S+tG$, so slot $t$ correctly
+terminates, also for $t=0$. The argument applies to the event clock
+of \eqref{eq:root} and to a clock that charges the implementation
+steps described below.
+
+\paragraph{Private runs and the queue.}
+A handle holds an instance and a path. Extending a path by one bit
+takes constant time using a persistent chain of packed words with
+the last partial word in the handle. Simulate listings on read-only
+inputs with private work space. For writable input, two auxiliary
+fields per address can hold the private versions for the two
+simulators, with a record of the fields touched in each run. Use
+separate regions for work space and redirected output. This is
+ordinary random access with initially blank storage. The simulation
+needs at most two concurrent runs. Undoing changes or clearing
+fields costs at most a constant per step taken. No input-wide copy,
+snapshot of a computation, or transfer of a stopped run to a new
+handle is required.
+
+Capture the answers of a run in a private sequence as it writes
+them. Link a completed, nonempty sequence together with its prefix
+into the queue in constant time. Skip empty sequences. Retain storage
+referenced by committed answers. This can take space proportional to
+the output. A public report reads the next answer, reconstructs the
+prefix and advances the queue, in $O(g)$ time under the reporting
+convention. For example, fixed-word tuples allow shifts and masks.
+For longer packed outputs one can fill the prefix backwards in time
+linear in its word length. If an interface requires writing individual
+bits, the cost of the entire report must fit the delay unit. Likewise,
+a literal bound $g=0$ with positive-cost reporting cannot bound the
+gap between two prints. We use the positive unit implicit in BFW's
+division by $g$.
+
+\paragraph{Large budgets.}
+The numerical scale $m$ can grow quickly. No arithmetic on an
+arbitrarily large $m$ in constant time is needed. Represent $m$
+by a list of $m$ cells and $r$ by a cursor into that list. Race
+for one group of $F$ rounds followed by two groups per cell,
+stopping as soon as a run halts. A fresh race starts at the head.
+In particular, a quick winner costs no scan of the unused portion.
+The fixed lengths $F,g$ may also use reusable unary clocks constructed
+once in time $O(F)$, for example by reading binary lengths most
+significant bit first and doubling the current list before adding the
+next bit. The sum of intermediate lengths is linear in the final
+length for a positive integer with its usual binary representation.
+
+During a walk build an initially empty second list. Add two cells for
+each win and advance the cursor once. When $r=0$ the new length is
+$2m$. On double timeout instead scan the original list, making one
+cell per pair (rounding up) for the left child and two per cell for
+the right. This costs $O(m)$, covered by the $2K_m$ payment.
+Unused lists can be abandoned. Return to a caller by a stack pointer.
+No work proportional to a discarded budget is needed at that point.
+
+\paragraph{All control costs.}
+The event trace consists of payments and commits. Even when a
+simulation halts at time zero, the number of events in any prefix
+is at most $2+4W$. To see this, the inequality holds for a direct
+success or leaf, each with two events. A failed probe adds one
+event and at least one unit of work before its walk. A split and a
+successful race prepend three events before one continuation.
+A split and a double timeout prepend two events before at most two
+continuations. In the last case the sum of the two constant
+allowances and these two events is six, covered by the allowance
+two and the four units gained from the split. The same reasoning
+applies if the cut is inside these initial events. A zero-step walk
+just changes the control state.
+
+Each event involves a bounded number of control operations beyond
+the work already charged, and each return can be assigned to an
+earlier call. One can implement the continuation after a first
+child by saving the second child's handle and scale, without
+building future traces. For a cut during a simulation or its cleanup
+charge the full corresponding payment, using the prefix before
+its commit. This accounts also for a pause just before a batch
+becomes available. Thus the real producer has a bound of the form
+$S+Gj$ with $S=O((d+1)F)$ and $G=O(g)$, using fixed multiples of
+the bounds in \eqref{eq:root} and including the initial setup.
+Choose those multiples large enough for the fixed implementations.
+Count down the initial interval and then each gap separately,
+without knowing $t$. Pause the producer for the $O(g)$ work of
+each public report. The slot argument now proves
+Theorem~\ref{thm:main}, since $g\le F$.
+
+\section{Consequences and scope}\label{sec:uses}
+
+If a client asks for $q$ answers, stop at the $q$th report or at
+termination, whichever happens first. This gives strong listing
+in $O((d+1)F+g\min\{q,t\})$ time since the extra termination slot
+fits in the first term. The request does not enter the underlying
+schedule.
+
+For the colored projected subhypergraph problem of BFW Theorem~8,
+fix a pattern and projection $I$. Under the monotonicity and
+constructibility assumptions there, for a host with $n\ge1$ vertices
+and $e$ hyperedges the new preprocessing time is
+\begin{equation}\label{eq:graph}
+      O\big((f(n,e)+g(n,e)+n+e)(1+\log n)\big)
+\end{equation}
+with delay $O(g(n,e))$. Indeed, use the splitting representation
+in BFW Section~8.4. The projected coordinates take
+$|I|\lceil\log_2 n\rceil$ bits in the original vertex numbering.
+Fixing the next bit filters a color class and the incident hyperedges
+in $O(n+e)$ time. Keep the numbering fixed, restricting prefixes
+even when only a few vertices remain. The surviving host parameters
+never increase. Monotonicity supplies \eqref{eq:basic}, and initial
+renumbering fits \eqref{eq:graph}. The conversion thus uses one
+logarithmic factor in place of the two in BFW Theorem~8.
+The savings can be hidden by soft-O notation. For an application
+of BFW Theorem~8 using that notation, see \citet[Section~1.2]{bg}.
+
+The theorem gives no general lower bound. It does not remove
+constructibility, provide the split operation for arbitrary
+uncolored problems, or analyze randomized listings.
+
+\section{Verification and finite checks}
+
+The accompanying Lean~4 development fixes the bit-string problem
+and the joint bound in \texttt{Endpoint.Challenge}. The policy
+is chosen before any listing times or answer sets. Its instructions
+see the result of a split, the depth-zero case and the outcome of
+a race. The run semantics uses hidden durations to describe that
+outcome. The theorem \texttt{realize} checks it against polling
+two halt flags round by round. The program uses no cardinality test.
+
+The proofs check the prefix and final inequalities for both calls
+in Lemma~\ref{lem:contract}, exact coverage with no duplicates,
+\eqref{eq:root}, the public slots including exhaustion, and the
+passage from suffix answers to full bit strings. Auxiliary checks
+cover the event count and unary clock lengths. The main theorem
+\texttt{Endpoint.accepted} uses the common constant 256 for both
+bounds in the charged model. The stronger startup expression
+in \eqref{eq:root} is available in \texttt{scheduled}. The machine
+implementation, the interpretation of asymptotic cost bounds and
+the application in Section~\ref{sec:uses} are paper arguments.
+The simulation scripts are separate from the proof.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{rrrrr}
+\toprule
+$d$ & BFW & Prior, $p=2$ & Prior, growing $p$ & This work\\
+\midrule
+3    & 16        & 19        & 25        & 26\\
+31   & 1,725     & 829       & 795       & 390\\
+255  & 126,970   & 17,307    & 10,199    & 3,302\\
+2047 & 8,343,543 & 386,559   & 107,591   & 26,598\\
+\bottomrule
+\end{tabular}
+\caption{Work through the first nonempty internal batch on full
+binary trees, with $F=g=1$ and $\tau=1+t$ at each handle. BFW uses
+$\beta=0$. The two prior schedules use the hierarchy of
+\citet{previous}. For $p=2$ we set $L=b=\lceil\sqrt{d+1}\rceil$.
+The diagnostic column uses $p=\log_2(d+1)$, $L=2$ and $b=1$.}
+\label{tab:finite}
 \end{table}
 
-Table~\ref{tab:cost} illustrates both extra cost at small depth and
-savings on some larger synthetic instances. The tests also compare
-peaks at a common slope. With $F=g=4$, the maximum of $W-4j$ over
-all stress prefixes at depth eight is 2,936 for sibling races and
-6,048 for $p=2,q=1$. At depth twelve the values are 56,216 and
-40,448. This diagnostic uses a much smaller slope than the proved
-one. The table measures neither
-wall-clock time nor the first scheduled external print. In particular
-$C_p=3\cdot48^p$ is large. The argument gives no uniform constant
-as $p$ grows, no simultaneous $(d,1)$ bound and no lower bound.
-Buffer space can grow with the output. The proof leaves open generic
-extensions to randomized listing, nonconstructible bounds and
-uncolored problems without a suitable split.
+The programs use common listing clocks, split costs and a left tie
+rule. The tests with $F=g$ use the abstract envelope~\eqref{eq:basic}
+directly, without requiring $F$ to decompose into three positive
+costs. Table~\ref{tab:finite} measures simulated work up
+to a first batch. No complete traversal of those large trees is
+needed. These numbers measure neither public slot times nor elapsed
+machine time. The growing-$p$ experiment is a test of a particular
+schedule and implies no lower bound.
+
+We also checked all 65,814 answer sets at depths zero through
+four, as well as 256 stress inputs at depths six through twelve.
+The latter use $F=g=4$, two duration rules and the same masks as
+the earlier project. In 1,002 sibling races on these inputs the
+winner had more answers. Of 248 nonempty cases, our first batch
+arrived earlier in 119, later in 125 and at the same time in four
+compared with the BFW procedure allowing immediate internal credit
+for a winning right child. For the left-before-right order these
+counts are 147, 99 and two. The asymptotic guarantee allows losses
+on individual inputs.
+
+A separate depth-2047 input has the singleton 0 in one half and
+the first 8,192 integers of the other half as answers, with
+$F=g=1$ and $\tau=1+t$. Its first batch arrives after 11 units
+but the maximum of $W-256gj$ is 26,404. In a depth-four test
+with $(f,g,s)=(8,10,1)$, the six answers $0000$ through $0101$ are
+all in the left child. Both children halt after eight steps and the
+root takes 68. The last nonempty batch arrives at 149, followed by
+16 more units to finish the empty sibling. These two tests distinguish
+first output, later prefixes and completion.
 
 \paragraph{Disclosure.}
-We used OpenAI Codex (GPT-6.3 Astra) to develop the proofs, code
-and manuscript. This independent preprint has not been peer reviewed.
-The original text carries the
-\href{https://creativecommons.org/licenses/by/4.0/}{CC~BY~4.0} license.
+OpenAI Codex (GPT-6.3 Astra) was used in the research, proofs,
+software and writing. This independent preprint has not been peer
+reviewed. The original text is available under
+\href{https://creativecommons.org/licenses/by/4.0/}{CC~BY~4.0}.
 
-\begin{thebibliography}{6}
+\begin{thebibliography}{8}
 
 \bibitem[Bringmann and Gorbachev(2026)]{bg}
 Karl Bringmann and Egor Gorbachev.
@@ -630,10 +557,20 @@ Talya Eden, Asaf Shapira, and Shlomo Tauber.
 \href{https://arxiv.org/abs/2612.44451}{Listing even cycles---all for
 the price of one (plus shipping)}. arXiv:2612.44451, 2026.
 
+\bibitem[Listing to Enumeration contributors(2027)]{previous}
+Listing to Enumeration contributors.
+\href{https://github.com/Myles-CS-Research/listing-to-enumeration/releases/tag/v1.0.0}{From listing to enumeration with near-linear depth overhead}.
+Independent preprint and software, version 1.0.0, 2027.
+
 \bibitem[Stern and Zamir(2026)]{sz}
 Or Stern and Or Zamir.
 \href{https://arxiv.org/abs/2607.27147}{Enumerating small cycles}.
 arXiv:2607.27147, 2026.
+
+\bibitem[Uno(2014)]{uno}
+Takeaki Uno.
+\href{https://arxiv.org/abs/1407.3857}{A new approach to efficient
+enumeration by push-out amortization}. arXiv:1407.3857, 2014.
 
 \end{thebibliography}
 \end{document}

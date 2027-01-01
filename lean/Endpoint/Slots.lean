@@ -1,7 +1,7 @@
-import Listing.Hierarchy
+import Endpoint.Challenge
 /- SPDX-License-Identifier: MIT -/
 set_option autoImplicit false
-namespace Listing
+namespace Endpoint
 variable {X A : Type} {M : World X A} {F g B : Nat}
 
 theorem work_append (F : Nat) (u v : Trace X A) :
@@ -48,26 +48,4 @@ theorem slots (F S G : Nat) (t : Trace X A)
       omega
     · omega
 
-theorem closed_trace (M : World X A) (F g C : Nat) (H : Int) (t : Trace X A)
-    (hp : ∀ y, Event.pass y ∉ t) :
-    content M t = printed t ∧
-    net (basic M F g C H) t = (work F t : Int) - ↑(C*g*(printed t).length : Nat) := by
-  induction t with
-  | nil => simp [content, printed, net, work]
-  | cons a t ih =>
-    obtain ⟨left,right⟩ := ih (fun y h => hp y (List.mem_cons_of_mem a h))
-    have eq : printed (a::t) = output a ++ printed t := by simp [printed]
-    rw [eq]
-    unfold basic at right
-    cases a with
-    | pass x => exact False.elim (hp x (by simp))
-    | pay n =>
-      simp only [content, output, List.nil_append, left, work, charge, net, right, basic, rate,
-        Int.natCast_add]
-      exact ⟨trivial,by omega⟩
-    | batch l =>
-      simp only [content, output, left, work, charge, Nat.zero_add, net, right, basic, rate,
-        List.length_append, Nat.mul_add, Int.natCast_add, value, Int.natCast_mul]
-      exact ⟨trivial, by grind⟩
-
-end Listing
+end Endpoint
